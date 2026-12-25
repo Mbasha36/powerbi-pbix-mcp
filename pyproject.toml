@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "powerbi-pbix-mcp"
-version = "1.0.2"
+version = "1.0.3"
 description = "4-Stage Direct Power BI (.pbix) MCP Server: Discover & Clarify -> Deep Data Understanding -> Real-Data Visual Plan & Approval -> Direct PBIX Execution (Measures, Tables, Relationships & Full Dashboards)"
 readme = "README.md"
 requires-python = ">=3.11"

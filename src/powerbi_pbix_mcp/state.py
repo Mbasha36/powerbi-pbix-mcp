@@ -22,7 +22,13 @@ from powerbi_pbix_mcp.models import (
 )
 
 
-class WorkflowGateError(RuntimeError):
+try:
+    from mcp.server.mcpserver.exceptions import ToolError as _BaseToolError
+except ImportError:  # pragma: no cover
+    _BaseToolError = RuntimeError  # type: ignore
+
+
+class WorkflowGateError(_BaseToolError):
     """Raised when a tool is invoked out of order or without required user approval."""
 
 

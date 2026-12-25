@@ -21,7 +21,13 @@ from powerbi_pbix_mcp.models import (
 )
 
 
-class DesktopBridgeError(RuntimeError):
+try:
+    from mcp.server.mcpserver.exceptions import ToolError as _BaseToolError
+except ImportError:  # pragma: no cover
+    _BaseToolError = RuntimeError  # type: ignore
+
+
+class DesktopBridgeError(_BaseToolError):
     """Raised when live Power BI Desktop communication fails."""
 
 

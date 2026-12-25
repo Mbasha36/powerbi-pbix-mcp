@@ -17,14 +17,17 @@ function Write-JsonResult {
     $Data | ConvertTo-Json -Depth 15 -Compress
 }
 
-function Find-AnalysisServicesDlls {
-    $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-    $repoRoot = Split-Path -Parent $scriptDir
+$Script:BridgeScriptDir = $PSScriptRoot
 
-    $searchRoots = @(
-        $env:PBI_MCP_LIB_DIR,
-        (Join-Path $env:LOCALAPPDATA "powerbi-pbix-mcp\lib"),
-        (Join-Path $repoRoot "lib"),
+function Find-AnalysisServicesDlls {
+    $scriptDir = $Script:BridgeScriptDir
+    $repoRoot = if ($scriptDir) { Split-Path -Parent $scriptDir } else { "" }
+
+    $searchRoots = @()
+    if ($env:PBI_MCP_LIB_DIR) { $searchRoots += $env:PBI_MCP_LIB_DIR }
+    if ($env:LOCALAPPDATA) { $searchRoots += (Join-Path $env:LOCALAPPDATA "powerbi-pbix-mcp\lib") }
+    if ($repoRoot) { $searchRoots += (Join-Path $repoRoot "lib") }
+    $searchRoots += @(
         "$env:ProgramFiles\Microsoft Power BI Desktop\bin",
         "$env:ProgramFiles\DAX Studio\bin",
         "$env:LOCALAPPDATA\Programs\Tabular Editor",
@@ -44,21 +47,30 @@ function Find-AnalysisServicesDlls {
     } catch {}
 
     $needed = @{
-        Core    = "Microsoft.AnalysisServices.Core.dll"
-        Tabular = "Microsoft.AnalysisServices.Tabular.dll"
-        Adomd   = "Microsoft.AnalysisServices.AdomdClient.dll"
+        Core        = "Microsoft.AnalysisServices.Core.dll"
+        TabularJson = "Microsoft.AnalysisServices.Tabular.Json.dll"
+        Tabular     = "Microsoft.AnalysisServices.Tabular.dll"
+        Adomd       = "Microsoft.AnalysisServices.AdomdClient.dll"
     }
+    $isDesktopPs = ($PSVersionTable.PSEdition -eq "Desktop")
     $found = @{}
 
     foreach ($key in $needed.Keys) {
         $fileName = $needed[$key]
         foreach ($root in $searchRoots) {
             if (-not $root -or -not (Test-Path $root)) { continue }
-            $hit = Get-ChildItem -Path $root -Filter $fileName -Recurse -ErrorAction SilentlyContinue |
-                Sort-Object LastWriteTime -Descending |
-                Select-Object -First 1
-            if ($hit) {
-                $found[$key] = $hit.FullName
+            $candidates = @(Get-ChildItem -Path $root -Filter $fileName -Recurse -ErrorAction SilentlyContinue)
+            if ($candidates.Count -eq 0) { continue }
+            # On Windows PowerShell 5.1 (.NET Framework), strongly prefer net45 DLLs
+            $preferred = $null
+            if ($isDesktopPs) {
+                $preferred = $candidates | Where-Object { $_.FullName -like "*\net45\*" } | Select-Object -First 1
+            }
+            if (-not $preferred) {
+                $preferred = $candidates | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            }
+            if ($preferred) {
+                $found[$key] = $preferred.FullName
                 break
             }
         }
@@ -69,12 +81,15 @@ function Find-AnalysisServicesDlls {
 function Load-TomAssemblies {
     $dlls = Find-AnalysisServicesDlls
     if (-not $dlls.ContainsKey("Core") -or -not $dlls.ContainsKey("Tabular")) {
-        throw "Could not find Microsoft.AnalysisServices.Tabular.dll / Core.dll. Run scripts\setup_windows.ps1 to download Microsoft TOM & ADOMD.NET NuGet packages."
+        throw "Could not find Microsoft.AnalysisServices.Tabular.dll / Core.dll. Run install_for_claude.ps1 to download Microsoft TOM & ADOMD.NET libraries."
     }
-    Add-Type -Path $dlls["Core"]
-    Add-Type -Path $dlls["Tabular"]
-    if ($dlls.ContainsKey("Adomd")) {
-        Add-Type -Path $dlls["Adomd"]
+
+    # Load in strict dependency order via LoadFrom (handles side-by-side dependency resolution cleanly)
+    $loadOrder = @("Core", "TabularJson", "Tabular", "Adomd")
+    foreach ($k in $loadOrder) {
+        if ($dlls.ContainsKey($k) -and $dlls[$k] -and (Test-Path $dlls[$k])) {
+            $null = [System.Reflection.Assembly]::LoadFrom($dlls[$k])
+        }
     }
     return $dlls
 }
@@ -674,9 +689,13 @@ try {
         }
     }
 } catch {
+    $msg = $_.Exception.Message
+    if ($_.Exception.InnerException) {
+        $msg = "$msg | Inner: $($_.Exception.InnerException.Message)"
+    }
     Write-JsonResult @{
         ok    = $false
-        error = $_.Exception.Message
+        error = $msg
         trace = $_.ScriptStackTrace
     }
     exit 1

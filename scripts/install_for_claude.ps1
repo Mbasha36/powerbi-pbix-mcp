@@ -16,7 +16,7 @@ $LibDir      = Join-Path $InstallBase "lib"
 $ZipUrl      = "https://github.com/Mbasha36/powerbi-pbix-mcp/archive/refs/heads/main.zip"
 $Utf8NoBom   = New-Object System.Text.UTF8Encoding($false)
 
-Write-Host "=== Power BI Direct PBIX MCP — Auto-Installer for Claude Desktop (v1.0.2) ===" -ForegroundColor Cyan
+Write-Host "=== Power BI Direct PBIX MCP — Auto-Installer for Claude Desktop (v1.0.3) ===" -ForegroundColor Cyan
 
 # Check Python
 $pyCmd = Get-Command python -ErrorAction SilentlyContinue
@@ -52,7 +52,7 @@ if (-not (Test-Path $VenvDir)) {
 $PythonExe = Join-Path $VenvDir "Scripts\python.exe"
 $PipExe    = Join-Path $VenvDir "Scripts\pip.exe"
 & $PipExe install --quiet --disable-pip-version-check --upgrade $AppDir
-[System.IO.File]::WriteAllText((Join-Path $VenvDir ".installed_version"), "1.0.2", $Utf8NoBom)
+[System.IO.File]::WriteAllText((Join-Path $VenvDir ".installed_version"), "1.0.3", $Utf8NoBom)
 
 # 3. Download Microsoft TOM & ADOMD.NET DLLs
 Write-Host "[3/5] Ensuring Microsoft TOM & ADOMD.NET libraries..." -ForegroundColor Yellow
@@ -115,14 +115,26 @@ if ($cfg.mcpServers.PSObject.Properties.Name -contains "powerbi-pbix") {
 $outJson = $cfg | ConvertTo-Json -Depth 10
 [System.IO.File]::WriteAllText($ClaudeCfg, $outJson, $Utf8NoBom)
 
-# 5. Instant live self-test against open Power BI Desktop!
-Write-Host "[5/5] Testing live Power BI Desktop discovery..." -ForegroundColor Yellow
+# 5. Instant live self-test against open Power BI Desktop (Discovery + TOM + ADOMD DAX)!
+Write-Host "[5/5] Testing live Power BI Desktop connection (Discovery + TOM + DAX)..." -ForegroundColor Yellow
 $env:PBI_MCP_LIB_DIR = $LibDir
 $env:PBI_MCP_BRIDGE_SCRIPT = $BridgePs1
-& $PythonExe -c "from powerbi_pbix_mcp.desktop_bridge import WindowsDesktopBridge; b = WindowsDesktopBridge(); inst = b.discover_instances(); print('Detected Power BI Desktop instances:', [i.model_dump() for i in inst])"
+& $PythonExe -c "
+from powerbi_pbix_mcp.desktop_bridge import WindowsDesktopBridge
+b = WindowsDesktopBridge()
+inst = b.discover_instances()
+print('  1) Detected Power BI Desktop instances:', [i.model_dump() for i in inst])
+if inst:
+    port = inst[0].port
+    snap = b.inspect_model(port=port)
+    print(f'  2) Live TOM Model OK! Tables ({len(snap.tables)}):', [t.name for t in snap.tables[:10]])
+    dax = b.execute_dax('EVALUATE ROW(\"live_test\", 1)', port=port)
+    print('  3) Live ADOMD DAX OK! Result:', dax.get('rows'))
+else:
+    print('  (No Power BI Desktop open right now — open a .pbix and re-run to test live connection.)')
+"
 
-Write-Host "`nDone! powerbi-pbix-mcp v1.0.2 is installed and verified." -ForegroundColor Green
+Write-Host "`nDone! powerbi-pbix-mcp v1.0.3 is installed and verified." -ForegroundColor Green
 Write-Host "Next steps:" -ForegroundColor Cyan
-Write-Host "  1. In Claude Desktop -> Settings -> Extensions: uninstall any old 'Power BI Direct PBIX Builder' (.mcpb) if present (to avoid duplicates)."
-Write-Host "  2. Completely quit Claude Desktop (right-click tray icon -> Quit) and reopen it."
-Write-Host "  3. Ask Claude: 'Use powerbi-pbix to analyze my open .pbix file at C:\path\to\cour.pbix in 4 stages!'"
+Write-Host "  1. Completely quit Claude Desktop (right-click tray icon -> Quit) and reopen it."
+Write-Host "  2. Ask Claude: 'Use powerbi-pbix to analyze my open .pbix file at C:\path\to\cour.pbix in 4 stages!'"
