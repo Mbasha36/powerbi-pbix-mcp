@@ -5,6 +5,7 @@ venv/
 tests/
 lib/
 dist/
+releases/
 *.mcpb
 *.pbix
 **/__pycache__/
