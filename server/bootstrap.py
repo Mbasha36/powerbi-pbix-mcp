@@ -17,7 +17,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-BUNDLE_VERSION = "1.0.0"
+BUNDLE_VERSION = "1.0.1"
 BUNDLE_DIR = Path(__file__).resolve().parents[1]
 
 NUGET_PACKAGES = (

@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "powerbi-pbix-mcp",
   "display_name": "Power BI Direct PBIX Builder (4-Stage)",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Connect directly to Power BI Desktop (.pbix) to build DAX Measures, Calculated Tables, Relationships, and full native Dashboards in 4 guided stages with real-data preview images.",
   "long_description": "A strict 4-stage Power BI (.pbix) MCP Desktop Extension: (1) Inspects your open .pbix model and asks targeted clarifying business questions; (2) Deeply profiles every table and column via live DAX queries; (3) Plans your complete semantic model & native Power BI dashboard, evaluates REAL numbers via non-destructive DEFINE MEASURE queries, and renders high-resolution PNG preview images awaiting your explicit approval; (4) Executes Tables, Relationships & Measures live in Power BI Desktop via TOM and injects the complete Theme, Pages & Charts directly into your .pbix file with automatic backup.",
   "author": {

@@ -79,52 +79,193 @@ function Load-TomAssemblies {
     return $dlls
 }
 
-function Discover-DesktopInstances {
-    $instances = @()
-    $portFiles = @()
-
-    # Non-Store Power BI Desktop
-    $nonStoreBase = Join-Path $env:LOCALAPPDATA "Microsoft\Power BI Desktop\AnalysisServicesWorkspaces"
-    if (Test-Path $nonStoreBase) {
-        $portFiles += Get-ChildItem -Path $nonStoreBase -Filter "msmdsrv.port.txt" -Recurse -ErrorAction SilentlyContinue |
-            ForEach-Object { @{ File = $_; Type = "desktop" } }
-    }
-
-    # Microsoft Store Power BI Desktop
-    $storePackages = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA "Packages") -Filter "Microsoft.MicrosoftPowerBIDesktop_*" -Directory -ErrorAction SilentlyContinue
-    foreach ($pkg in $storePackages) {
-        $storeBase = Join-Path $pkg.FullName "LocalState\AnalysisServicesWorkspaces"
-        if (Test-Path $storeBase) {
-            $portFiles += Get-ChildItem -Path $storeBase -Filter "msmdsrv.port.txt" -Recurse -ErrorAction SilentlyContinue |
-                ForEach-Object { @{ File = $_; Type = "store" } }
+function Test-LocalPortOpen {
+    param([int]$Port)
+    foreach ($hostAddr in @("127.0.0.1", "::1")) {
+        try {
+            $ip = [System.Net.IPAddress]::Parse($hostAddr)
+            $tcp = New-Object System.Net.Sockets.TcpClient($ip.AddressFamily)
+            $async = $tcp.BeginConnect($ip, $Port, $null, $null)
+            $connected = $async.AsyncWaitHandle.WaitOne(400, $false)
+            if ($connected) {
+                $tcp.EndConnect($async)
+                $tcp.Close()
+                return $true
+            }
+            $tcp.Close()
+        } catch {
+            continue
         }
     }
+    return $false
+}
 
-    # Capture Power BI Desktop window titles for friendly identification
-    $pbiWindows = @(Get-Process -Name "PBIDesktop" -ErrorAction SilentlyContinue |
-        Where-Object { $_.MainWindowTitle } |
-        Select-Object -ExpandProperty MainWindowTitle)
+function Get-ListeningPortsForPid {
+    param([int]$TargetPid)
+    $ports = @()
+    # Method A: Native Windows PowerShell Get-NetTCPConnection (IPv4 + IPv6)
+    try {
+        $conns = Get-NetTCPConnection -OwningProcess $TargetPid -State Listen -ErrorAction Stop
+        foreach ($c in $conns) {
+            if ($c.LocalPort -gt 0 -and ($ports -notcontains [int]$c.LocalPort)) {
+                $ports += [int]$c.LocalPort
+            }
+        }
+    } catch {}
+
+    # Method B: Fallback to netstat -ano if Get-NetTCPConnection unavailable
+    if ($ports.Count -eq 0) {
+        try {
+            $lines = & netstat.exe -ano -p tcp 2>$null
+            foreach ($line in $lines) {
+                if ($line -match "LISTENING\s+$TargetPid\s*$") {
+                    if ($line -match ":(\d+)\s+") {
+                        $p = [int]$Matches[1]
+                        if ($p -gt 0 -and ($ports -notcontains $p)) {
+                            $ports += $p
+                        }
+                    }
+                }
+            }
+        } catch {}
+    }
+    return $ports
+}
+
+function Discover-DesktopInstances {
+    $instances = @()
+    $seenPorts = @{}
+
+    # Map PBIDesktop PIDs -> Window Title & optional .pbix path from command line
+    $pbiByPid = @{}
+    $pbiWindows = @()
+    try {
+        $pbiProcs = Get-CimInstance Win32_Process -Filter "Name='PBIDesktop.exe'" -ErrorAction SilentlyContinue
+        foreach ($pp in $pbiProcs) {
+            $procObj = Get-Process -Id $pp.ProcessId -ErrorAction SilentlyContinue
+            $title = if ($procObj -and $procObj.MainWindowTitle) { $procObj.MainWindowTitle } else { "" }
+            $pbixFromCmd = ""
+            if ($pp.CommandLine -and $pp.CommandLine -match '"([^"]+\.pbix)"') {
+                $pbixFromCmd = $Matches[1]
+            }
+            $pbiByPid[[int]$pp.ProcessId] = @{ title = $title; pbix_path = $pbixFromCmd }
+            if ($title) { $pbiWindows += $title }
+        }
+    } catch {
+        $pbiWindows = @(Get-Process -Name "PBIDesktop" -ErrorAction SilentlyContinue |
+            Where-Object { $_.MainWindowTitle } |
+            Select-Object -ExpandProperty MainWindowTitle)
+    }
+
+    # ------------------------------------------------------------------
+    # PRIMARY METHOD: Directly inspect running msmdsrv.exe processes!
+    # Works for ALL Power BI Desktop installs (Store, MSI/EXE, Custom, OneDrive)
+    # ------------------------------------------------------------------
+    try {
+        $msmdProcs = Get-CimInstance Win32_Process -Filter "Name='msmdsrv.exe'" -ErrorAction SilentlyContinue
+        foreach ($mp in $msmdProcs) {
+            $workspace = ""
+            $portFromFile = 0
+            if ($mp.CommandLine -and $mp.CommandLine -match '-s\s+"([^"]+)"') {
+                $workspace = $Matches[1]
+                $portFile = Join-Path $workspace "msmdsrv.port.txt"
+                if (Test-Path $portFile) {
+                    try {
+                        $raw = Get-Content -Path $portFile -Raw -ErrorAction Stop
+                        $digits = ($raw -replace "[^0-9]", "").Trim()
+                        if ($digits) { $portFromFile = [int]$digits }
+                    } catch {}
+                }
+            }
+
+            $ports = @(Get-ListeningPortsForPid -TargetPid ([int]$mp.ProcessId))
+            if ($portFromFile -gt 0 -and ($ports -notcontains $portFromFile)) {
+                $ports = @($portFromFile) + $ports
+            }
+
+            foreach ($port in $ports) {
+                if ($port -le 0 -or $seenPorts.ContainsKey($port)) { continue }
+                $seenPorts[$port] = $true
+
+                $parentInfo = $pbiByPid[[int]$mp.ParentProcessId]
+                $title = if ($parentInfo -and $parentInfo.title) {
+                    $parentInfo.title
+                } elseif ($pbiWindows.Count -gt 0) {
+                    $pbiWindows[0]
+                } else {
+                    "Power BI Desktop (localhost:$port)"
+                }
+                $pbixPath = if ($parentInfo -and $parentInfo.pbix_path) { $parentInfo.pbix_path } else { "" }
+                $installType = if ($workspace -like "*Store App*" -or $workspace -like "*WindowsApps*" -or $workspace -like "*Packages*") { "store" } else { "desktop" }
+
+                $instances += @{
+                    port           = $port
+                    workspace_path = $workspace
+                    window_title   = $title
+                    install_type   = $installType
+                    database_name  = ""
+                    pbix_path      = $pbixPath
+                }
+                break
+            }
+        }
+    } catch {}
+
+    # Fallback via Get-Process (works even if Win32_Process CIM is restricted)
+    try {
+        $rawMsmd = Get-Process -Name "msmdsrv" -ErrorAction SilentlyContinue
+        foreach ($rp in $rawMsmd) {
+            $ports = @(Get-ListeningPortsForPid -TargetPid ([int]$rp.Id))
+            foreach ($port in $ports) {
+                if ($port -le 0 -or $seenPorts.ContainsKey($port)) { continue }
+                $seenPorts[$port] = $true
+                $title = if ($pbiWindows.Count -gt 0) { $pbiWindows[0] } else { "Power BI Desktop (localhost:$port)" }
+                $instances += @{
+                    port           = $port
+                    workspace_path = ""
+                    window_title   = $title
+                    install_type   = "desktop"
+                    database_name  = ""
+                    pbix_path      = ""
+                }
+                break
+            }
+        }
+    } catch {}
+
+    # ------------------------------------------------------------------
+    # SECONDARY METHOD: Scan all known AnalysisServicesWorkspaces paths
+    # ------------------------------------------------------------------
+    $portFiles = @()
+    $candidateRoots = @(
+        @{ Path = (Join-Path $env:LOCALAPPDATA "Microsoft\Power BI Desktop\AnalysisServicesWorkspaces"); Type = "desktop" },
+        @{ Path = (Join-Path $env:USERPROFILE "Microsoft\Power BI Desktop Store App\AnalysisServicesWorkspaces"); Type = "store" }
+    )
+
+    $storePackages = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA "Packages") -Filter "Microsoft.MicrosoftPowerBIDesktop_*" -Directory -ErrorAction SilentlyContinue
+    foreach ($pkg in $storePackages) {
+        $candidateRoots += @{ Path = (Join-Path $pkg.FullName "LocalState\AnalysisServicesWorkspaces"); Type = "store" }
+        $candidateRoots += @{ Path = (Join-Path $pkg.FullName "LocalCache\Local\Microsoft\Power BI Desktop Store App\AnalysisServicesWorkspaces"); Type = "store" }
+    }
+
+    foreach ($root in $candidateRoots) {
+        if ($root.Path -and (Test-Path $root.Path)) {
+            $portFiles += Get-ChildItem -Path $root.Path -Filter "msmdsrv.port.txt" -Recurse -ErrorAction SilentlyContinue |
+                ForEach-Object { @{ File = $_; Type = $root.Type } }
+        }
+    }
 
     $idx = 0
     foreach ($entry in $portFiles) {
         try {
             $raw = Get-Content -Path $entry.File.FullName -Raw -ErrorAction Stop
-            # msmdsrv.port.txt is often UTF-16LE with null bytes
             $digits = ($raw -replace "[^0-9]", "").Trim()
             if (-not $digits) { continue }
             $port = [int]$digits
+            if ($seenPorts.ContainsKey($port)) { continue }
 
-            # Verify port is actually listening right now
-            $tcp = New-Object System.Net.Sockets.TcpClient
-            $async = $tcp.BeginConnect("127.0.0.1", $port, $null, $null)
-            $connected = $async.AsyncWaitHandle.WaitOne(350, $false)
-            if ($connected) {
-                $tcp.EndConnect($async)
-                $tcp.Close()
-            } else {
-                $tcp.Close()
-                continue
-            }
+            if (-not (Test-LocalPortOpen -Port $port)) { continue }
+            $seenPorts[$port] = $true
 
             $title = if ($idx -lt $pbiWindows.Count) { $pbiWindows[$idx] } else { "Power BI Desktop (localhost:$port)" }
             $idx++
