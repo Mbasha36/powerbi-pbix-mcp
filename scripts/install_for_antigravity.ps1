@@ -125,20 +125,21 @@ Write-Host "  Installed 4-Stage Skill: $SkillDestDir\SKILL.md" -ForegroundColor 
 Write-Host "[5/5] Testing live Power BI Desktop connection (Discovery + TOM + DAX)..." -ForegroundColor Yellow
 $env:PBI_MCP_LIB_DIR = $LibDir
 $env:PBI_MCP_BRIDGE_SCRIPT = $BridgePs1
-& $PythonExe -c "
+$testPy = @'
 from powerbi_pbix_mcp.desktop_bridge import WindowsDesktopBridge
 b = WindowsDesktopBridge()
 inst = b.discover_instances()
-print('  1) Detected Power BI Desktop instances:', [i.model_dump() for i in inst])
+print("  1) Detected Power BI Desktop instances:", [i.model_dump() for i in inst])
 if inst:
     port = inst[0].port
     snap = b.inspect_model(port=port)
-    print(f'  2) Live TOM Model OK! Tables ({len(snap.tables)}):', [t.name for t in snap.tables[:10]])
-    dax = b.execute_dax('EVALUATE ROW(\"live_test\", 1)', port=port)
-    print('  3) Live ADOMD DAX OK! Result:', dax.get('rows'))
+    print(f"  2) Live TOM Model OK! Tables ({len(snap.tables)}):", [t.name for t in snap.tables[:10]])
+    dax = b.execute_dax('EVALUATE ROW("live_test", 1)', port=port)
+    print("  3) Live ADOMD DAX OK! Result:", dax.get("rows"))
 else:
-    print('  (No Power BI Desktop open right now — open a .pbix and re-run to test live connection.)')
-"
+    print("  (No Power BI Desktop open right now — open a .pbix and re-run to test live connection.)")
+'@
+$testPy | & $PythonExe -
 
 Write-Host "`nDone! powerbi-pbix-mcp is now connected to Antigravity!" -ForegroundColor Green
 Write-Host "Next steps:" -ForegroundColor Cyan
