@@ -1,0 +1,43 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "powerbi-pbix-mcp"
+version = "1.0.0"
+description = "4-Stage Direct Power BI (.pbix) MCP Server: Discover & Clarify -> Deep Data Understanding -> Real-Data Visual Plan & Approval -> Direct PBIX Execution (Measures, Tables, Relationships & Full Dashboards)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [
+    { name = "Mbasha36" }
+]
+keywords = ["mcp", "powerbi", "pbix", "dax", "dashboard", "business-intelligence", "tom", "adomd"]
+dependencies = [
+    "mcp>=1.2.0",
+    "pydantic>=2.8.0",
+    "matplotlib>=3.9.0",
+    "pillow>=10.4.0",
+    "arabic-reshaper>=3.0.0",
+    "python-bidi>=0.6.0",
+]
+
+[project.optional-dependencies]
+offline = [
+    "pbixray>=0.4.0",
+]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+]
+
+[project.scripts]
+powerbi-pbix-mcp = "powerbi_pbix_mcp.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/powerbi_pbix_mcp"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+asyncio_default_fixture_loop_scope = "function"

@@ -1,0 +1,110 @@
+{
+  "title": "Executive Commercial Performance Dashboard",
+  "executive_summary": "Complete 2-page commercial dashboard tracking Net Revenue, Gross Profit, Margin %, Order Volume, monthly trends, category profitability, and regional ranking.",
+  "language": "bilingual",
+  "calculated_tables": [
+    {
+      "name": "_Measures",
+      "dax_expression": "ROW(\"_Placeholder\", 1)",
+      "purpose": "Dedicated clean container table for all business KPIs and DAX measures.",
+      "is_measures_table": true
+    }
+  ],
+  "measures": [
+    {
+      "name": "Total Revenue",
+      "table": "_Measures",
+      "dax_expression": "SUM('Sales'[Revenue])",
+      "format_string": "EGP #,##0",
+      "display_folder": "01 - Core KPIs",
+      "business_definition": "Total net sales revenue in EGP.",
+      "why_included": "Primary top-line metric for executive monitoring."
+    },
+    {
+      "name": "Total Profit",
+      "table": "_Measures",
+      "dax_expression": "SUM('Sales'[Revenue]) - SUM('Sales'[Cost])",
+      "format_string": "EGP #,##0",
+      "display_folder": "01 - Core KPIs",
+      "business_definition": "Gross profit (Revenue minus Cost).",
+      "why_included": "Measures commercial bottom-line profitability."
+    },
+    {
+      "name": "Profit Margin %",
+      "table": "_Measures",
+      "dax_expression": "DIVIDE([Total Profit], [Total Revenue], 0)",
+      "format_string": "0.0%",
+      "display_folder": "02 - Ratios",
+      "business_definition": "Gross profit expressed as a percentage of net revenue.",
+      "why_included": "Monitors pricing health and category profitability."
+    }
+  ],
+  "pages": [
+    {
+      "id": "exec_overview",
+      "display_name": "Executive Overview",
+      "purpose": "Top-level KPIs, monthly trend, category profitability, and regional breakdown.",
+      "visuals": [
+        {
+          "id": "hdr_title",
+          "visual_type": "textbox",
+          "title": "Executive Sales Overview",
+          "text_content": "Executive Commercial Performance Dashboard",
+          "subtitle": "All values in EGP",
+          "position": { "x": 16, "y": 12, "width": 920, "height": 56 }
+        },
+        {
+          "id": "slicer_region",
+          "visual_type": "slicer",
+          "title": "Region",
+          "rationale": "Cross-filters the entire executive page by geographic market.",
+          "position": { "x": 952, "y": 12, "width": 312, "height": 56 },
+          "category": { "table": "Sales", "field": "Region", "field_type": "Column" }
+        },
+        {
+          "id": "kpi_rev",
+          "visual_type": "card",
+          "title": "Total Revenue",
+          "rationale": "Primary revenue KPI.",
+          "position": { "x": 16, "y": 80, "width": 404, "height": 110 },
+          "values": [{ "table": "_Measures", "field": "Total Revenue", "field_type": "Measure" }]
+        },
+        {
+          "id": "kpi_profit",
+          "visual_type": "card",
+          "title": "Total Profit",
+          "rationale": "Primary profitability KPI.",
+          "position": { "x": 436, "y": 80, "width": 404, "height": 110 },
+          "values": [{ "table": "_Measures", "field": "Total Profit", "field_type": "Measure" }]
+        },
+        {
+          "id": "kpi_margin",
+          "visual_type": "card",
+          "title": "Profit Margin %",
+          "rationale": "Efficiency ratio.",
+          "position": { "x": 856, "y": 80, "width": 408, "height": 110 },
+          "values": [{ "table": "_Measures", "field": "Profit Margin %", "field_type": "Measure" }]
+        },
+        {
+          "id": "chart_region",
+          "visual_type": "clusteredBarChart",
+          "title": "Revenue by Region",
+          "rationale": "Ranks markets from highest to lowest contribution.",
+          "position": { "x": 16, "y": 204, "width": 616, "height": 500 },
+          "category": { "table": "Sales", "field": "Region", "field_type": "Column" },
+          "values": [{ "table": "_Measures", "field": "Total Revenue", "field_type": "Measure" }]
+        },
+        {
+          "id": "chart_category",
+          "visual_type": "lineClusteredColumnComboChart",
+          "title": "Revenue & Margin % by Category",
+          "rationale": "Compares sales volume against margin efficiency across categories.",
+          "position": { "x": 648, "y": 204, "width": 616, "height": 500 },
+          "category": { "table": "Products", "field": "Category", "field_type": "Column" },
+          "values": [{ "table": "_Measures", "field": "Total Revenue", "field_type": "Measure" }],
+          "line_values": [{ "table": "_Measures", "field": "Profit Margin %", "field_type": "Measure" }]
+        }
+      ]
+    }
+  ]
+}
