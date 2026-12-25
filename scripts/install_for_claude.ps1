@@ -4,7 +4,8 @@
     irm https://raw.githubusercontent.com/Mbasha36/powerbi-pbix-mcp/main/scripts/install_for_claude.ps1 | iex
 
     Downloads powerbi-pbix-mcp, installs Python dependencies + Microsoft TOM/ADOMD DLLs,
-    and automatically registers the server in Claude Desktop's claude_desktop_config.json!
+    registers the server in Claude Desktop's claude_desktop_config.json (UTF-8 without BOM!),
+    and runs an instant live Power BI Desktop connection check!
 #>
 $ErrorActionPreference = "Stop"
 
@@ -13,8 +14,9 @@ $AppDir      = Join-Path $InstallBase "app"
 $VenvDir     = Join-Path $InstallBase ".venv"
 $LibDir      = Join-Path $InstallBase "lib"
 $ZipUrl      = "https://github.com/Mbasha36/powerbi-pbix-mcp/archive/refs/heads/main.zip"
+$Utf8NoBom   = New-Object System.Text.UTF8Encoding($false)
 
-Write-Host "=== Power BI Direct PBIX MCP — Auto-Installer for Claude Desktop ===" -ForegroundColor Cyan
+Write-Host "=== Power BI Direct PBIX MCP — Auto-Installer for Claude Desktop (v1.0.2) ===" -ForegroundColor Cyan
 
 # Check Python
 $pyCmd = Get-Command python -ErrorAction SilentlyContinue
@@ -29,7 +31,7 @@ if (-not $pyCmd) {
 New-Item -ItemType Directory -Force -Path $InstallBase | Out-Null
 
 # 1. Download latest repository archive (no Git needed!)
-Write-Host "[1/4] Downloading powerbi-pbix-mcp..." -ForegroundColor Yellow
+Write-Host "[1/5] Downloading latest powerbi-pbix-mcp..." -ForegroundColor Yellow
 $TempZip = Join-Path $InstallBase "repo.zip"
 $TempExtract = Join-Path $InstallBase "extract_tmp"
 Invoke-WebRequest -Uri $ZipUrl -OutFile $TempZip -UseBasicParsing
@@ -43,17 +45,17 @@ Move-Item -Path $ExtractedRoot.FullName -Destination $AppDir
 Remove-Item $TempExtract -Recurse -Force
 
 # 2. Setup Python virtual environment & install package
-Write-Host "[2/4] Setting up Python environment..." -ForegroundColor Yellow
+Write-Host "[2/5] Setting up Python environment..." -ForegroundColor Yellow
 if (-not (Test-Path $VenvDir)) {
     & $pyCmd.Source -m venv $VenvDir
 }
 $PythonExe = Join-Path $VenvDir "Scripts\python.exe"
 $PipExe    = Join-Path $VenvDir "Scripts\pip.exe"
-& $PythonExe -m pip install --upgrade pip --quiet
-& $PipExe install --quiet $AppDir
+& $PipExe install --quiet --disable-pip-version-check --upgrade $AppDir
+[System.IO.File]::WriteAllText((Join-Path $VenvDir ".installed_version"), "1.0.2", $Utf8NoBom)
 
 # 3. Download Microsoft TOM & ADOMD.NET DLLs
-Write-Host "[3/4] Downloading Microsoft TOM & ADOMD.NET libraries..." -ForegroundColor Yellow
+Write-Host "[3/5] Ensuring Microsoft TOM & ADOMD.NET libraries..." -ForegroundColor Yellow
 New-Item -ItemType Directory -Force -Path $LibDir | Out-Null
 $packages = @(
     @{ Id = "Microsoft.AnalysisServices.retail.amd64"; Version = "19.84.1" },
@@ -70,8 +72,8 @@ foreach ($pkg in $packages) {
     }
 }
 
-# 4. Automatically update Claude Desktop configuration
-Write-Host "[4/4] Registering powerbi-pbix in Claude Desktop..." -ForegroundColor Yellow
+# 4. Automatically update Claude Desktop configuration (UTF-8 WITHOUT BOM!)
+Write-Host "[4/5] Registering powerbi-pbix in Claude Desktop (UTF-8 no-BOM)..." -ForegroundColor Yellow
 $ClaudeDir = Join-Path $env:APPDATA "Claude"
 $ClaudeCfg = Join-Path $ClaudeDir "claude_desktop_config.json"
 New-Item -ItemType Directory -Force -Path $ClaudeDir | Out-Null
@@ -79,7 +81,12 @@ New-Item -ItemType Directory -Force -Path $ClaudeDir | Out-Null
 if (Test-Path $ClaudeCfg) {
     $backupCfg = "$ClaudeCfg.backup_$(Get-Date -Format 'yyyyMMdd_HHmmss')"
     Copy-Item $ClaudeCfg $backupCfg -Force
-    $cfg = Get-Content -Path $ClaudeCfg -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rawJson = [System.IO.File]::ReadAllText($ClaudeCfg, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
+    if ($rawJson.Trim()) {
+        $cfg = $rawJson | ConvertFrom-Json
+    } else {
+        $cfg = [PSCustomObject]@{}
+    }
 } else {
     $cfg = [PSCustomObject]@{}
 }
@@ -88,12 +95,14 @@ if (-not ($cfg.PSObject.Properties.Name -contains "mcpServers")) {
     $cfg | Add-Member -NotePropertyName "mcpServers" -NotePropertyValue ([PSCustomObject]@{})
 }
 
+$BridgePs1 = Join-Path $AppDir "scripts\pbi_tom_bridge.ps1"
 $serverEntry = [PSCustomObject]@{
     command = $PythonExe
     args    = @("-m", "powerbi_pbix_mcp")
     env     = [PSCustomObject]@{
+        PYTHONUTF8            = "1"
         PBI_MCP_LIB_DIR       = $LibDir
-        PBI_MCP_BRIDGE_SCRIPT = (Join-Path $AppDir "scripts\pbi_tom_bridge.ps1")
+        PBI_MCP_BRIDGE_SCRIPT = $BridgePs1
     }
 }
 
@@ -103,10 +112,17 @@ if ($cfg.mcpServers.PSObject.Properties.Name -contains "powerbi-pbix") {
     $cfg.mcpServers | Add-Member -NotePropertyName "powerbi-pbix" -NotePropertyValue $serverEntry
 }
 
-$cfg | ConvertTo-Json -Depth 10 | Set-Content -Path $ClaudeCfg -Encoding UTF8
+$outJson = $cfg | ConvertTo-Json -Depth 10
+[System.IO.File]::WriteAllText($ClaudeCfg, $outJson, $Utf8NoBom)
 
-Write-Host "`nDone! powerbi-pbix-mcp is now installed and connected to Claude Desktop." -ForegroundColor Green
+# 5. Instant live self-test against open Power BI Desktop!
+Write-Host "[5/5] Testing live Power BI Desktop discovery..." -ForegroundColor Yellow
+$env:PBI_MCP_LIB_DIR = $LibDir
+$env:PBI_MCP_BRIDGE_SCRIPT = $BridgePs1
+& $PythonExe -c "from powerbi_pbix_mcp.desktop_bridge import WindowsDesktopBridge; b = WindowsDesktopBridge(); inst = b.discover_instances(); print('Detected Power BI Desktop instances:', [i.model_dump() for i in inst])"
+
+Write-Host "`nDone! powerbi-pbix-mcp v1.0.2 is installed and verified." -ForegroundColor Green
 Write-Host "Next steps:" -ForegroundColor Cyan
-Write-Host "  1. Completely quit Claude Desktop (right-click system tray icon -> Quit) and reopen it."
-Write-Host "  2. Open your .pbix file in Power BI Desktop."
-Write-Host "  3. Ask Claude: 'Use powerbi-pbix to analyze my open .pbix file in 4 stages!'"
+Write-Host "  1. In Claude Desktop -> Settings -> Extensions: uninstall any old 'Power BI Direct PBIX Builder' (.mcpb) if present (to avoid duplicates)."
+Write-Host "  2. Completely quit Claude Desktop (right-click tray icon -> Quit) and reopen it."
+Write-Host "  3. Ask Claude: 'Use powerbi-pbix to analyze my open .pbix file at C:\path\to\cour.pbix in 4 stages!'"

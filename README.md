@@ -25,7 +25,7 @@
 
 ### الطريقة 1 (الأسهل على الإطلاق — كإضافة جاهزة `.mcpb` بضغطة واحدة ⚡)
 1. حمّل ملف الإضافة **`powerbi-pbix-mcp.mcpb`** مباشرة (حجمه 72 KB فقط):
-   👉 [تحميل `powerbi-pbix-mcp.mcpb` (v1.0.0)](https://github.com/Mbasha36/powerbi-pbix-mcp/raw/main/releases/powerbi-pbix-mcp.mcpb)
+   👉 [تحميل `powerbi-pbix-mcp.mcpb` (أحدث نسخة)](https://github.com/Mbasha36/powerbi-pbix-mcp/raw/main/releases/powerbi-pbix-mcp.mcpb)
 2. **اضغط دبل كليك على الملف** (أو اسحبه وأفلته جوه **Claude Desktop**، أو من `Settings → Extensions → Advanced settings → Install Extension…`).
 3. اضغط **Install** — الإضافة بتجهز نفسها تلقائياً في أول تشغيل (بتعمل `.venv` وتثبت المكتبات وتحمّل مكتبات Microsoft TOM & ADOMD.NET لوحدها بدون أي خطوات يدوية!).
 

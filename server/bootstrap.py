@@ -1,10 +1,11 @@
-"""Zero-config self-bootstrapping launcher for the Claude Desktop .mcpb Extension Bundle.
+"""Fast self-bootstrapping launcher for the Claude Desktop .mcpb Extension Bundle.
 
-Uses ONLY Python standard library so Claude Desktop can launch it on a clean machine:
-1. Auto-creates a dedicated venv in %LOCALAPPDATA%\\powerbi-pbix-mcp\\.venv (or ~/.local/share/powerbi-pbix-mcp/.venv)
-2. Installs the bundled powerbi-pbix-mcp package once (silently on stderr, never touching stdout)
-3. On Windows, auto-downloads Microsoft TOM & ADOMD.NET DLLs into %LOCALAPPDATA%\\powerbi-pbix-mcp\\lib
-4. Launches `python -m powerbi_pbix_mcp` over stdio seamlessly.
+Uses ONLY Python standard library so Claude Desktop can launch it cleanly on any machine:
+1. Reuses %LOCALAPPDATA%\\powerbi-pbix-mcp\\.venv immediately (<0.2s) if dependencies are already present
+2. Only runs one-time venv + pip install if dependencies are missing
+3. Prepends this bundle's `src/` to PYTHONPATH so bundle upgrades take effect instantly without slow pip reinstalls
+4. On Windows, auto-downloads Microsoft TOM & ADOMD.NET DLLs into %LOCALAPPDATA%\\powerbi-pbix-mcp\\lib if missing
+5. Launches `python -m powerbi_pbix_mcp` over stdio seamlessly.
 """
 
 from __future__ import annotations
@@ -17,13 +18,15 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-BUNDLE_VERSION = "1.0.1"
+BUNDLE_VERSION = "1.0.2"
 BUNDLE_DIR = Path(__file__).resolve().parents[1]
 
 NUGET_PACKAGES = (
     ("Microsoft.AnalysisServices.retail.amd64", "19.84.1"),
     ("Microsoft.AnalysisServices.AdomdClient.retail.amd64", "19.84.1"),
 )
+
+REQUIRED_MODULES = ("mcp", "pydantic", "matplotlib", "PIL")
 
 
 def _log(msg: str) -> None:
@@ -46,10 +49,26 @@ def _venv_python(venv_dir: Path) -> Path:
     return venv_dir / "bin" / "python"
 
 
+def _deps_ready(py_exe: Path) -> bool:
+    if not py_exe.exists():
+        return False
+    check_code = "; ".join(f"import {m}" for m in REQUIRED_MODULES)
+    proc = subprocess.run(
+        [str(py_exe), "-c", check_code],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return proc.returncode == 0
+
+
 def _ensure_venv(home: Path) -> Path:
     venv_dir = home / ".venv"
     py_exe = _venv_python(venv_dir)
     marker = venv_dir / ".installed_version"
+
+    if _deps_ready(py_exe):
+        # Fast path (<0.2s): venv already has all dependencies; PYTHONPATH loads latest bundle src/
+        return py_exe
 
     if not py_exe.exists():
         _log("First run: creating dedicated Python virtual environment...")
@@ -60,27 +79,24 @@ def _ensure_venv(home: Path) -> Path:
             stderr=sys.stderr,
         )
 
-    installed_ver = marker.read_text(encoding="utf-8").strip() if marker.exists() else ""
-    if installed_ver != BUNDLE_VERSION:
-        _log(f"Installing powerbi-pbix-mcp v{BUNDLE_VERSION} dependencies (one-time setup)...")
-        subprocess.run(
-            [
-                str(py_exe),
-                "-m",
-                "pip",
-                "install",
-                "--quiet",
-                "--disable-pip-version-check",
-                "--no-warn-script-location",
-                str(BUNDLE_DIR),
-            ],
-            check=True,
-            stdout=sys.stderr,
-            stderr=sys.stderr,
-        )
-        marker.write_text(BUNDLE_VERSION, encoding="utf-8")
-        _log("Python environment ready.")
-
+    _log(f"Installing powerbi-pbix-mcp v{BUNDLE_VERSION} dependencies (one-time setup)...")
+    subprocess.run(
+        [
+            str(py_exe),
+            "-m",
+            "pip",
+            "install",
+            "--quiet",
+            "--disable-pip-version-check",
+            "--no-warn-script-location",
+            str(BUNDLE_DIR),
+        ],
+        check=True,
+        stdout=sys.stderr,
+        stderr=sys.stderr,
+    )
+    marker.write_text(BUNDLE_VERSION, encoding="utf-8")
+    _log("Python environment ready.")
     return py_exe
 
 
@@ -115,7 +131,17 @@ def main() -> int:
     lib_dir = _ensure_windows_tom_dlls(home)
 
     env = os.environ.copy()
+    env["PYTHONUTF8"] = "1"
     env["PBI_MCP_LIB_DIR"] = str(lib_dir)
+
+    # Always prefer this bundle's own src/ & scripts/ so upgrades take effect immediately
+    bundle_src = BUNDLE_DIR / "src"
+    if bundle_src.exists():
+        existing_pp = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = (
+            f"{bundle_src}{os.pathsep}{existing_pp}" if existing_pp else str(bundle_src)
+        )
+
     bridge_ps1 = BUNDLE_DIR / "scripts" / "pbi_tom_bridge.ps1"
     if bridge_ps1.exists():
         env["PBI_MCP_BRIDGE_SCRIPT"] = str(bridge_ps1)
