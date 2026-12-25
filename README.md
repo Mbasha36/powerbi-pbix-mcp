@@ -21,7 +21,24 @@
 
 ---
 
-## التشغيل السريع على Windows (خطوة واحدة)
+## أسهل طريقتين للتثبيت على Claude Desktop (بدون أي تعديل JSON!)
+
+### الطريقة 1 (الأسهل على الإطلاق — كإضافة جاهزة `.mcpb` بضغطة واحدة ⚡)
+1. حمّل ملف الإضافة **`powerbi-pbix-mcp.mcpb`** مباشرة من صفحة الـ Releases:
+   👉 [تحميل `powerbi-pbix-mcp.mcpb` (v1.0.0)](https://github.com/Mbasha36/powerbi-pbix-mcp/releases/latest/download/powerbi-pbix-mcp.mcpb)
+2. **اضغط دبل كليك على الملف** (أو اسحبه وأفلته جوه **Claude Desktop**، أو من `Settings → Extensions → Advanced settings → Install Extension…`).
+3. اضغط **Install** — الإضافة بتجهز نفسها تلقائياً في أول تشغيل (بتعمل `.venv` وتثبت المكتبات وتحمّل مكتبات Microsoft TOM & ADOMD.NET لوحدها بدون أي خطوات يدوية!).
+
+### الطريقة 2 (أمر واحد في PowerShell على Windows)
+لو مش عايز تحمل أي ملفات، افتح PowerShell وانسخ السطر ده بس:
+```powershell
+irm https://raw.githubusercontent.com/Mbasha36/powerbi-pbix-mcp/main/scripts/install_for_claude.ps1 | iex
+```
+السطر ده بيحمل المشروع، ويثبت كل حاجة، ويضيف الإضافة تلقائياً جوه **Claude Desktop**! بعدها اعمل Restart لـ Claude Desktop فقط.
+
+---
+
+## التشغيل اليدوي / للمطورين (Manual Setup)
 
 ### المتطلبات
 - **Windows 10/11** مع **Power BI Desktop** (سواء نسخة Microsoft Store أو EXE العادية)
@@ -39,7 +56,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\setup_windows.ps1
 
 ---
 
-## ربط الـ MCP مع Claude Desktop أو Antigravity أو Cursor
+## ربط الـ MCP يدوياً مع Antigravity أو Cursor أو VS Code
 
 أضف البلوك ده في ملف إعدادات الـ MCP Client بتاعك (مع تعديل المسار لمكان المشروع على جهازك):
 

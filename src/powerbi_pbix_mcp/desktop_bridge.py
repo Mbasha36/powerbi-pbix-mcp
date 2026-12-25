@@ -35,10 +35,14 @@ class PowerBIBridgeProtocol(Protocol):
 
 
 def _default_ps_script_path() -> Path:
-    # Locate scripts/pbi_tom_bridge.ps1 relative to repository root
+    env_override = os.environ.get("PBI_MCP_BRIDGE_SCRIPT")
+    if env_override and Path(env_override).exists():
+        return Path(env_override)
+    # Locate scripts/pbi_tom_bridge.ps1 relative to repository or unpacked bundle root
     here = Path(__file__).resolve()
     candidates = [
         here.parents[2] / "scripts" / "pbi_tom_bridge.ps1",
+        here.parents[1] / "scripts" / "pbi_tom_bridge.ps1",
         Path.cwd() / "scripts" / "pbi_tom_bridge.ps1",
     ]
     for c in candidates:

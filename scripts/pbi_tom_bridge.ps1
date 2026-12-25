@@ -22,6 +22,8 @@ function Find-AnalysisServicesDlls {
     $repoRoot = Split-Path -Parent $scriptDir
 
     $searchRoots = @(
+        $env:PBI_MCP_LIB_DIR,
+        (Join-Path $env:LOCALAPPDATA "powerbi-pbix-mcp\lib"),
         (Join-Path $repoRoot "lib"),
         "$env:ProgramFiles\Microsoft Power BI Desktop\bin",
         "$env:ProgramFiles\DAX Studio\bin",

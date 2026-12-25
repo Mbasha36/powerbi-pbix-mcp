@@ -1,0 +1,100 @@
+{
+  "manifest_version": "0.3",
+  "name": "powerbi-pbix-mcp",
+  "display_name": "Power BI Direct PBIX Builder (4-Stage)",
+  "version": "1.0.0",
+  "description": "Connect directly to Power BI Desktop (.pbix) to build DAX Measures, Calculated Tables, Relationships, and full native Dashboards in 4 guided stages with real-data preview images.",
+  "long_description": "A strict 4-stage Power BI (.pbix) MCP Desktop Extension: (1) Inspects your open .pbix model and asks targeted clarifying business questions; (2) Deeply profiles every table and column via live DAX queries; (3) Plans your complete semantic model & native Power BI dashboard, evaluates REAL numbers via non-destructive DEFINE MEASURE queries, and renders high-resolution PNG preview images awaiting your explicit approval; (4) Executes Tables, Relationships & Measures live in Power BI Desktop via TOM and injects the complete Theme, Pages & Charts directly into your .pbix file with automatic backup.",
+  "author": {
+    "name": "Mbasha36",
+    "url": "https://github.com/Mbasha36/powerbi-pbix-mcp"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Mbasha36/powerbi-pbix-mcp.git"
+  },
+  "homepage": "https://github.com/Mbasha36/powerbi-pbix-mcp",
+  "icon": "icon.png",
+  "license": "MIT",
+  "keywords": [
+    "powerbi",
+    "pbix",
+    "dax",
+    "dashboard",
+    "business-intelligence",
+    "analytics"
+  ],
+  "server": {
+    "type": "python",
+    "entry_point": "server/bootstrap.py",
+    "mcp_config": {
+      "command": "python",
+      "args": [
+        "${__dirname}/server/bootstrap.py"
+      ],
+      "env": {
+        "PYTHONUTF8": "1"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "discover_powerbi_desktop",
+      "description": "Auto-discover open Power BI Desktop (.pbix) instances and their local Analysis Services ports"
+    },
+    {
+      "name": "inspect_pbix_file",
+      "description": "Inspect a .pbix archive on disk (PBIR vs Legacy Report/Layout, pages, visuals, file lock)"
+    },
+    {
+      "name": "run_dax_query",
+      "description": "Execute read-only DAX queries against an open Power BI Desktop .pbix model"
+    },
+    {
+      "name": "stage1_discover_and_ask",
+      "description": "Stage 1: Inspect the .pbix schema and generate targeted clarifying business questions"
+    },
+    {
+      "name": "stage1_submit_answers",
+      "description": "Stage 1: Save the user's business context and answers"
+    },
+    {
+      "name": "stage2_deep_understand",
+      "description": "Stage 2: Deeply profile all tables and columns with live DAX and synthesize domain understanding"
+    },
+    {
+      "name": "stage3_plan_and_preview",
+      "description": "Stage 3: Validate the dashboard blueprint, compute real numbers via DEFINE MEASURE, and render PNG previews"
+    },
+    {
+      "name": "stage3_get_preview_image",
+      "description": "Stage 3: Display the rendered real-data PNG dashboard preview image directly in chat"
+    },
+    {
+      "name": "stage3_approve_plan",
+      "description": "Stage 3 Approval Gate: Explicitly approve the reviewed blueprint to unlock Stage 4 execution"
+    },
+    {
+      "name": "stage4_apply_model",
+      "description": "Stage 4A: Create Tables, Columns, Relationships, and DAX Measures live in Power BI Desktop via TOM"
+    },
+    {
+      "name": "stage4_apply_report",
+      "description": "Stage 4B: Back up and inject the approved Theme, Pages, and Native Charts directly into the .pbix file"
+    }
+  ],
+  "prompts": [
+    {
+      "name": "powerbi_4stage_dashboard_builder",
+      "description": "Guided 4-stage workflow for building complete Power BI dashboards directly inside a .pbix file",
+      "arguments": ["pbix_path"],
+      "text": "Follow the strict 4-stage Power BI (.pbix) workflow for ${arguments.pbix_path}: (1) stage1_discover_and_ask & wait for user answers; (2) stage2_deep_understand; (3) stage3_plan_and_preview + stage3_get_preview_image & wait for explicit stage3_approve_plan; (4) stage4_apply_model + stage4_apply_report."
+    }
+  ],
+  "compatibility": {
+    "platforms": ["win32", "darwin", "linux"],
+    "runtimes": {
+      "python": ">=3.11.0"
+    }
+  }
+}
