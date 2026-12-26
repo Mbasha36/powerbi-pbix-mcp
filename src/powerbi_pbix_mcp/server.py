@@ -585,6 +585,21 @@ You MUST strictly follow these 4 stages in exact order — NEVER skip a stage an
 
 
 def main() -> None:
-    """Run the MCP server over standard stdio transport."""
+    """Run the MCP server over stdio (default) or Streamable HTTP (--http for ChatGPT Web tunnels)."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Power BI Direct PBIX MCP Server")
+    parser.add_argument(
+        "--http",
+        action="store_true",
+        help="Run over Streamable HTTP transport (e.g. for ChatGPT Web custom connector via HTTPS tunnel)",
+    )
+    parser.add_argument("--host", default="127.0.0.1", help="Host for --http mode (default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8765, help="Port for --http mode (default: 8765)")
+    args, _ = parser.parse_known_args()
+
     server = create_server()
-    server.run(transport="stdio")
+    if args.http:
+        server.run(transport="streamable-http", host=args.host, port=args.port)
+    else:
+        server.run(transport="stdio")

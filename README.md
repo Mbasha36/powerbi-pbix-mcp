@@ -29,12 +29,22 @@
 2. **اضغط دبل كليك على الملف** (أو اسحبه وأفلته جوه **Claude Desktop**، أو من `Settings → Extensions → Advanced settings → Install Extension…`).
 3. اضغط **Install** — الإضافة بتجهز نفسها تلقائياً في أول تشغيل (بتعمل `.venv` وتثبت المكتبات وتحمّل مكتبات Microsoft TOM & ADOMD.NET لوحدها بدون أي خطوات يدوية!).
 
-### الطريقة 2 (أمر واحد في PowerShell على Windows)
-لو مش عايز تحمل أي ملفات، افتح PowerShell وانسخ السطر ده بس:
-```powershell
-irm https://raw.githubusercontent.com/Mbasha36/powerbi-pbix-mcp/main/scripts/install_for_claude.ps1 | iex
-```
-السطر ده بيحمل المشروع، ويثبت كل حاجة، ويضيف الإضافة تلقائياً جوه **Claude Desktop**! بعدها اعمل Restart لـ Claude Desktop فقط.
+### الطريقة 2 (سطر واحد في PowerShell على Windows — تثبيت وربط تلقائي)
+
+- **لـ Claude Desktop**:
+  ```powershell
+  irm https://raw.githubusercontent.com/Mbasha36/powerbi-pbix-mcp/main/scripts/install_for_claude.ps1 | iex
+  ```
+- **لـ Antigravity (Desktop App / IDE / CLI)**:
+  ```powershell
+  irm https://raw.githubusercontent.com/Mbasha36/powerbi-pbix-mcp/main/scripts/install_for_antigravity.ps1 | iex
+  ```
+- **لـ ChatGPT Desktop App و OpenAI Codex (CLI & IDE)**:
+  ```powershell
+  irm https://raw.githubusercontent.com/Mbasha36/powerbi-pbix-mcp/main/scripts/install_for_codex_chatgpt.ps1 | iex
+  ```
+
+كل سكربت بيحمل أحدث نسخة، ويثبت المكتبات ومكتبات Microsoft TOM & ADOMD.NET، ويسجّل الإضافة والـ Skill تلقائياً، ويختبر الاتصال الحي بـ Power BI Desktop قدامك!
 
 ---
 
